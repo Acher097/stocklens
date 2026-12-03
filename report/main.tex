@@ -29,12 +29,16 @@
 
 在本地 Windows 环境启动 Uvicorn，通过 HTTP 访问前端与后端接口。接口测试共 15 项，全部通过，覆盖五只股票、三种周期、参数错误、市场校验、数据可复现性与跨域。浏览器以 Edge 自动化验证 11 类交互，均通过且无页面脚本异常，包括默认渲染、股票切换、范围切换、资讯筛选与弹窗、CSV 导出、非法输入、未知代码、并发响应保护、断网提示及 390 像素移动布局。
 
-实验确认更换代码会同时更新价格、历史曲线与资讯；重复查询返回相同数据。上述结果验证工程链路与交互行为，不用于评价金融预测或 NLP 准确率。线上部署尚待完成，因此本报告未将本地测试等同于公网可用性。
+实验确认更换代码会同时更新价格、历史曲线与资讯；重复查询返回相同数据。上述结果验证工程链路与交互行为，不用于评价金融预测或 NLP 准确率。系统已部署至 Render 免费实例；在线页面验证了初始加载及两只股票的行情、曲线与资讯同步切换。免费实例闲置后会休眠，唤醒存在延迟。
 
 \noindent\textcolor{theme}{\large\bfseries 4\quad 结论}
 
 本原型完成了课程首阶段的本地查询闭环，并提供可配置的数据层与部署文件。Vibe Coding 提升了界面和接口搭建效率，人工审查与自动化测试则用于发现数据标注、错误状态及请求竞态问题。局限在于行情与资讯均为教学样本，尚未接入 NLP 模型；后续将接入有来源依据的金融文本，再实现实体、情绪与事件分析。
 
 \vspace{5pt}
-\noindent\textbf{交付状态：}代码仓库 \url{https://github.com/Acher097/stocklens}；线上访问地址待部署完成后补充。本地运行：\texttt{python -m uvicorn backend.main:app}，访问 \url{http://127.0.0.1:8000}。
+\noindent\textbf{交付链接：}\par
+{\raggedright
+代码仓库：\url{https://github.com/Acher097/stocklens}\\
+在线访问：\url{https://stocklens-gmrg.onrender.com}\\
+本地运行：\texttt{python -m uvicorn backend.main:app}，访问 \url{http://127.0.0.1:8000}。\par}
 \end{document}
