@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+artifacts/
+
+node_modules/
+report/*.log
+report/*.aux
+report/*.xdv
+report/*.out
