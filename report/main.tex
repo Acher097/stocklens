@@ -1,0 +1,40 @@
+\documentclass[10pt,a4paper]{ctexart}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage{xcolor,booktabs,hyperref}
+\hypersetup{colorlinks=true,urlcolor=blue}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{3pt}
+\pagestyle{empty}
+\definecolor{theme}{HTML}{3E5D48}
+\begin{document}
+\begin{center}
+{\Large\bfseries 股语 StockLens：面向金融文本研究的\\[3pt]前后端分离 Web 原型}\\[7pt]
+{\small 自然语言处理课程大作业\quad 第一阶段\quad 2026年12月3日}
+\end{center}
+\noindent\textbf{摘要：}针对课程第一阶段股票查询链路搭建任务，本文利用 Vibe Coding 实现一个金融文本研究台原型。系统以原生 Web 模块为前端、FastAPI 为后端，支持股票代码查询、历史价格可视化和示例资讯展示。通过可复现 Mock 数据隔离外部行情接口的不稳定性，并用接口与浏览器测试验证输入、响应和渲染的完整链路。当前实现不包含真实行情或自然语言分析模型。
+
+\noindent\textbf{关键词：}Vibe Coding；前后端分离；FastAPI；金融文本；Mock 数据
+
+\noindent\textcolor{theme}{\large\bfseries 1\quad 引言}
+
+金融文本研究需要明确的证券标识与可追踪的信息入口。本阶段目标是建立“输入股票代码---后端接收并返回数据---前端展示”的可运行 Web 系统，为后续新闻摘要、实体识别和事件抽取提供交互基础。根据任务允许使用 Mock 数据的规定，本原型优先验证系统链路、错误处理及数据来源的透明性。
+
+\noindent\textcolor{theme}{\large\bfseries 2\quad 方法}
+
+系统分为浏览器交互层、HTTP/JSON 接口层与数据适配层。前端使用 HTML、CSS、原生 JavaScript 模块和 SVG 图表；后端使用 FastAPI，提供健康检查、示例股票列表与股票快照接口。代码与职责独立，既可同源托管，也可通过可配置 API 地址及 CORS 分开部署。Dockerfile 与 Render Blueprint 配置用于简化后续部署。
+
+数据层支持贵州茅台、宁德时代、平安银行、招商银行和比亚迪五个示例。固定随机种子生成各自 90 个样本日，查询返回 7、30 或 90 日窗口，并按证券生成四条人工资讯。页面标注演示模式、快照日期与来源；样本日仅排除周末，未模拟法定休市日。非法格式、市场不匹配和未收录代码分别反馈明确错误。前端使用请求取消与序号校验防止旧响应覆盖新查询，失败时保留上次成功结果。
+
+\noindent\textcolor{theme}{\large\bfseries 3\quad 实验}
+
+在本地 Windows 环境启动 Uvicorn，通过 HTTP 访问前端与后端接口。接口测试共 15 项，全部通过，覆盖五只股票、三种周期、参数错误、市场校验、数据可复现性与跨域。浏览器以 Edge 自动化验证 11 类交互，均通过且无页面脚本异常，包括默认渲染、股票切换、范围切换、资讯筛选与弹窗、CSV 导出、非法输入、未知代码、并发响应保护、断网提示及 390 像素移动布局。
+
+实验确认更换代码会同时更新价格、历史曲线与资讯；重复查询返回相同数据。上述结果验证工程链路与交互行为，不用于评价金融预测或 NLP 准确率。线上部署尚待完成，因此本报告未将本地测试等同于公网可用性。
+
+\noindent\textcolor{theme}{\large\bfseries 4\quad 结论}
+
+本原型完成了课程首阶段的本地查询闭环，并提供可配置的数据层与部署文件。Vibe Coding 提升了界面和接口搭建效率，人工审查与自动化测试则用于发现数据标注、错误状态及请求竞态问题。局限在于行情与资讯均为教学样本，尚未接入 NLP 模型；后续将接入有来源依据的金融文本，再实现实体、情绪与事件分析。
+
+\vspace{5pt}
+\noindent\textbf{交付状态：}代码仓库 \url{https://github.com/Acher097/stocklens}；线上访问地址待部署完成后补充。本地运行：\texttt{python -m uvicorn backend.main:app}，访问 \url{http://127.0.0.1:8000}。
+\end{document}
