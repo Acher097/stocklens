@@ -1,42 +1,69 @@
-from pathlib import Path
-import re
+import json
 import os
-from fastapi import FastAPI, HTTPException, Query, Response
-from fastapi.middleware.cors import CORSMiddleware
+import threading
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
-from .data import STOCKS, snapshot
+from pydantic import BaseModel, Field
+from .collector import normalize_query, fetch_news
+from .storage import save_batch, get_batch, export_all, recent_batches
 
-app = FastAPI(title="股语 StockLens API", version="1.0.0", description="课程大作业第一阶段：股票查询闭环。所有行情和资讯均为 Mock。")
-origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
-app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET"], allow_headers=["*"])
+app = FastAPI(title='StockLens 第二阶段 · 真实财经文本采集', version='2.0.0')
+lock = threading.Lock()
 
 
-@app.get("/api/health")
+class CollectRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=60)
+    pages: int = Field(default=2, ge=1, le=3)
+
+
+@app.get('/api/health')
 def health():
-    return {"status": "ok", "mode": "mock", "service": "stocklens"}
+    return {'status': 'ok', 'version': '2.0.0', 'mode': 'real-news', 'storage': 'sqlite',
+            'storage_persistent': os.getenv('STOCKLENS_STORAGE_MODE', 'ephemeral' if os.getenv('RENDER') == 'true' else 'local') != 'ephemeral',
+            'source': 'eastmoney-search'}
 
 
-@app.get("/api/stocks")
-def stocks():
-    return {"items": [{k: s[k] for k in ("code", "name", "market", "sector")} for s in STOCKS], "mode": "mock"}
+@app.post('/api/collect')
+def collect(body: CollectRequest):
+    try:
+        query, keyword = normalize_query(body.query)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    if not lock.acquire(blocking=False):
+        raise HTTPException(429, '已有采集任务进行中，请稍后重试。')
+    try:
+        responses, items = fetch_news(keyword, body.pages)
+        return save_batch(query, keyword, responses, items)
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+    finally:
+        lock.release()
 
 
-@app.get("/api/stocks/{code}")
-def stock(code: str, response: Response, period: int = Query(30)):
-    code = code.strip().upper()
-    if not re.fullmatch(r"\d{6}(?:\.(?:SH|SZ))?", code):
-        raise HTTPException(422, "请输入六位股票代码，例如 600519 或 600519.SH。")
-    if period not in (7, 30, 90):
-        raise HTTPException(422, "时间范围仅支持 7、30、90 个样本日。")
-    number, _, market = code.partition(".")
-    result = next((s for s in STOCKS if s["code"] == number and (not market or s["market"] == market)), None)
-    if result is None:
-        raise HTTPException(404, "当前演示暂不支持此代码，请从五只示例股票中选择。")
-    response.headers["Cache-Control"] = "no-store"
-    return snapshot(result, period)
+@app.get('/api/batches')
+def batches():
+    return {'items': recent_batches()}
 
 
-# API and frontend are independent directories. Hosting under one origin avoids
-# extra deployment services; frontend also supports a separate API base URL.
-frontend = Path(__file__).resolve().parent.parent / "frontend"
-app.mount("/", StaticFiles(directory=frontend, html=True), name="frontend")
+@app.get('/api/documents')
+def documents(batch_id: int | None = Query(default=None, ge=1)):
+    batch = get_batch(batch_id)
+    if not batch:
+        if batch_id is not None:
+            raise HTTPException(404, '找不到此批次。')
+        return {'documents': [], 'received': 0}
+    return batch
+
+
+@app.get('/api/export/{batch_id}')
+def export(batch_id: int):
+    data = export_all(batch_id)
+    if not data:
+        raise HTTPException(404, '找不到此批次。')
+    return Response(json.dumps(data, ensure_ascii=False, indent=2), media_type='application/json',
+                    headers={'Content-Disposition': f'attachment; filename="stocklens_batch_{batch_id}.json"'})
+
+
+app.mount('/', StaticFiles(directory=Path(__file__).resolve().parent.parent / 'frontend', html=True), name='frontend')

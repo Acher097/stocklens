@@ -1,110 +1,85 @@
-# 股语 StockLens
+# 股语 StockLens · 第二阶段
 
-自然语言处理课程大作业 · 第一阶段。以金融文本研究台为界面，跑通 **输入股票代码 → 后端查询 → 行情与资讯展示** 的前后端完整链路。
+独立保存的第二阶段版本，第一阶段项目与提交材料保留原样。本阶段接入真实 A 股场外财经资讯，实现输入代码或关键词 → 网络抓取 → 清洗去重 → SQLite 存储 → 原始/清洗对照展示。
 
-**在线体验：https://stocklens-gmrg.onrender.com**
+## 运行
 
-代码仓库：https://github.com/Acher097/stocklens
-
-已部署至 Render Free（$0/月实例），闲置后可能休眠，首次唤醒会有延迟。本次使用公开仓库连接，后续提交可在 Render 控制台手动部署。
-
-> 当前所有价格均为固定随机种子生成的 Mock 数据，资讯是人工编写的教学样本。没有接入真实行情、真实新闻、情感模型或价格预测。无需 API Key。
-
-## 本地启动
-
-需要 Python 3.10 或更新版本（推荐 3.11）。在本目录执行：
+需要 Python 3.10+，推荐 3.11。在本目录执行：
 
 ```bash
-python -m venv .venv
-# Windows PowerShell
-.venv\Scripts\Activate.ps1
-# macOS / Linux
-# source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8002
 ```
 
-打开 http://127.0.0.1:8000 。API 文档为 http://127.0.0.1:8000/docs 。已安装依赖的 Windows 用户也可双击 `启动项目.bat`。
+浏览器访问 http://127.0.0.1:8002 ，接口文档 http://127.0.0.1:8002/docs 。已安装依赖后可双击 `启动二阶段.bat`。不能直接双击 HTML 运行。
 
-本项目有后端服务，**不能通过双击 HTML 运行**。前端无 npm 依赖与构建步骤，不会加载外部字体或 CDN。
+随包带有真实采集的 SQLite 数据库，启动后即可查看已采集记录；这属于历史数据展示，页面会明确提示。输入 `600519`、`300750` 或 `储能` 后点击“抓取真实资讯”可以重新联网抓取。每页最多 20 条，最多 3 页，数据源实际返回可能较少或为空。
 
-## 体验路径
+## 数据来源与采集范围
 
-1. 默认查询贵州茅台 `600519`；输入 `000001` 查询平安银行，验证价格、图表和资讯一起更新。
-2. 可选择宁德时代 `300750`、招商银行 `600036`、比亚迪 `002594`。
-3. 切换 7 / 30 / 90 个样本日，悬停图表查看日期与价格，导出当前样本 CSV。
-4. 筛选经营、行业、风险、研究资讯，点击资讯阅读全文。
-5. 输入 `abc`、`999999` 或 `600519.SZ`，观察参数格式或不支持股票的错误反馈。
+- 真实来源：东方财富公开财经搜索 `https://search-api-web.eastmoney.com/search/jsonp`。
+- 采集对象：新闻标题、搜索摘要、来源媒体、发布时间、来源链接及源记录 ID。**摘要不是全文**，没有付费搜索 API 或伪造占位数据。
+- 已知十个股票代码自动映射公司名称；其他六位代码直接作为源关键词查询，匹配结果以源站为准。关键词直接检索。
+- 来源接口无稳定性承诺，结构变化、访问限制或断网会明确报错，不会退回 Mock；已存批次不受影响。每页间隔 0.5 秒，失败最多重试 3 次，不高并发抓取。
 
-查询失败会保留上次成功的数据并明确提示。连续查询采用 AbortController 和请求序号保护，较慢的旧响应不会覆盖最新查询。
+## 清洗、去重与存储
 
-## 架构
+`backend/collector.py` 使用 HTMLParser 清除标签和 script/style 内容，解码 HTML 实体，执行 NFKC 规范化、控制字符清理与空白合并。原始字段始终保留；前端以 textContent 显示原文，避免把源 HTML 当作网页执行。
 
-```text
-frontend/                 浏览器原生 ES 模块、响应式 CSS、SVG 图表
-    app.js                fetch 请求、状态更新、筛选与导出
-    config.js             可配置独立后端地址
-backend/
-    main.py               FastAPI 路由、参数校验、CORS、静态资源服务
-    data.py               数据适配层：可复现 Mock 行情与新闻
-tests/                    API 测试与浏览器端到端检查
-report/                   一页学术格式报告（LaTeX 源码和 PDF）
-render.yaml               Render Blueprint 部署配置
-Dockerfile                容器部署配置
-```
+`backend/storage.py` 使用 SQLite：
 
-前后端按目录与职责分离，通过 HTTP/JSON API 通信。默认同源托管以减少部署成本，也可以分别启动：前端 `python -m http.server 5173 --directory frontend`，后端保持 8000，并将 `frontend/config.js` 的 `STOCKLENS_API_BASE` 改为 `http://127.0.0.1:8000`。生产环境应通过 `ALLOWED_ORIGINS` 配置实际前端来源，多个来源以英文逗号分隔。
-
-| 接口 | 用途 |
+| 表 | 内容 |
 |---|---|
-| `GET /api/health` | 服务健康与数据模式 |
-| `GET /api/stocks` | 可用股票列表 |
-| `GET /api/stocks/{code}?period=30` | 查询快照、历史和资讯，支持 7 / 30 / 90 |
+| batches | 输入、实际检索词、抓取时间、计数、完整接口响应 |
+| documents | 去重后的原始/清洗字段、URL、时间、来源、SHA-256 |
+| observations | 每批每条原始记录、对应文档、inserted/duplicate/invalid 状态 |
 
-代码支持六位数字及 `.SH` / `.SZ` 后缀，后缀与市场不符返回 404。错误格式或不支持的周期返回 422，未收录的股票返回 404。JSON 顶层包含 `stock`、`quote`、`history`、`news`、`meta`。
+URL 统一为 HTTPS 并移除查询参数和锚点；标准 URL 相同或规范化摘要 SHA-256 相同即视为重复。该规则能识别相同摘要的转载，属于精确去重，不是语义去重；不同文章可能因相同摘要而合并。全部原始观测仍可导出，不会丢弃证据。重复批次可以引用既有文档，所以“新增入库”不一定等于“有效结果”。失败的多页采集不写入不完整批次。
 
-## 数据说明
+数据库默认 `data/stocklens.sqlite3`，可使用 `STOCKLENS_DB` 改路径。免费云主机若没有持久磁盘，重启可能丢失新增记录，因此本作业按本地 SQLite 交付；第一阶段线上站点没有被本阶段覆盖。
 
-固定样本日期为 2026-12-02。每只股票使用自己的随机种子生成 90 个样本日，最后一个收盘价归一到该股票的演示基准价。同一代码重复查询结果一致，较短周期是完整序列的后缀。样本日仅排除周末，未模拟法定休市日。
+## 接口
 
-“最高/最低”均指所选区间的收盘价极值，不是日内最高/最低。新闻文本与事件均为教学样本。后续替换 `data.py` 数据适配层即可接入真实数据，再增加实体、事件与情绪分析；当前页面明确标注这些 NLP 能力尚未实现。
+- `POST /api/collect`：`{"query":"600519","pages":2}`，同步采集并持久化。
+- `GET /api/documents?batch_id=1`：读取指定批次；省略则返回最近一次。
+- `GET /api/batches`：最近 20 个采集批次。
+- `GET /api/export/1`：导出该批次完整响应、所有原始观测、清洗后去重文档。
+- `GET /api/health`：服务状态。
+
+前端支持按来源发布时间排序、关键词精确包含优先排序；后者只是词面匹配，不是模型相关性分数。日期以源接口发布时间为准，抓取时间以 UTC 保存、页面转为北京时间展示。
+
+## 已完成的真实抓取
+
+2026-12-08 北京时间实际抓取，详情见 `data/exports/`：
+
+| 批次 | 输入 | 原始 | 新增 | 重复 | 无效 | 批次去重文档 |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | 600519 → 贵州茅台 | 40 | 36 | 4 | 0 | 36 |
+| 2 | 600519 → 贵州茅台 | 40 | 8 | 32 | 0 | 38 |
+| 3 | 储能 | 40 | 36 | 4 | 0 | 36 |
+
+两次茅台采集时间不同，来源结果有更新，因此第二次新增 8 条；32 条命中已有文档。不同批次的结果并非固定不变的假数据。
 
 ## 检查
 
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m pytest -q
+# 可选：再次采集并导出真实样本
+python -m scripts.collect_sample 600519
 ```
 
-15 项 API 检查覆盖五只股票、三种周期、错误输入、市场校验、跨域与数据一致性。浏览器脚本需另外安装 Playwright，并保持服务运行：
+12 项自动检查通过，覆盖清洗、参数、JSONP 解析、URL 规范化、去重与原始数据留存、跨批次持久化、接口及源站错误保护。单元测试用小型合成 fixture 验证处理逻辑，**不将 fixture 作为真实样本**；真实验证样本独立存于数据库和 exports。
 
-```bash
-npm install --no-save playwright
-npx playwright install chromium
-node tests/browser.cjs
-```
+浏览器已核验历史批次切换、排序、文档选择、原始 JSON、导出下载以及 390px 布局，无页面脚本报错。真实联网采集由 CLI 使用同一套 collector/storage 逻辑完成，前端展示来自相同 SQLite。
 
-已有 Playwright 可以通过 `PLAYWRIGHT_PATH` 指定安装位置；使用本机 Edge 可通过 `EDGE_PATH` 指定浏览器路径。`BASE_URL` 可设为部署后的地址，以复用相同检查。截图和临时文件写入 `artifacts/`，不进入仓库。
 
-## 部署
+## GitHub 与现有 Render 更新
 
-目标代码仓库：https://github.com/Acher097/stocklens
+此目录应作为仓库根目录的第二阶段新版，保留 GitHub 历史提交即可回溯第一阶段；本地第一阶段目录不动。新增部署文件包括 render.yaml、Dockerfile 和第二阶段测试工作流。
 
-### Render
+现有 Render 服务保持 Python 3.11、构建 pip install -r requirements.txt、启动 uvicorn backend.main:app --host 0.0.0.0 --port $PORT。代码上传后，在现有服务选择 Manual Deploy → Deploy latest commit。不要新建收费实例。
 
-把项目上传到仓库根目录后，在 Render 中新建 Blueprint，选择该仓库并读取 `render.yaml`。配置使用 Python 3.11、健康检查 `/api/health`，启动命令监听 Render 提供的 `PORT`。免费方案是否可用以平台当时规则为准，首次访问可能需要等待唤醒。
+Render 自动环境标识会触发页面临时存储提示；也可设置 STOCKLENS_STORAGE_MODE=ephemeral 明确声明。免费文件系统会在重启/重新部署后丢失新增 SQLite 内容，代码包内真实历史数据可恢复，采集后应导出 JSON。长期持久化需要另行连接持久数据库或挂载持久磁盘，当前没有声称永久保存云端数据。
 
-部署成功后以平台实际返回的 HTTPS 地址为准，依次检查主页、`/api/health`、`/docs`，并查询 `600519` 与 `000001`。尚未获得部署地址时，不应把 localhost 或预想域名当成线上链接提交。
-
-### 自有服务器 / Docker
-
-```bash
-docker build -t stocklens .
-docker run -d --name stocklens -p 8000:8000 stocklens
-```
-
-可通过服务器域名的反向代理与 HTTPS 对外开放服务。不要把 GitHub 密码或 Token 提交到仓库。
-
-## Vibe Coding
-
-先确定查询闭环与数据契约，再生成后端、界面和部署配置。将原生模块与 FastAPI 分离，减少首阶段依赖和部署变量。对 AI 生成代码的重点校验包括：不同代码是否真的返回不同数据、非法输入是否正确响应、旧请求是否覆盖新请求、Mock 是否被误称为真实金融信息。
+部署后检查 /api/health：version=2.0.0、mode=real-news、storage_persistent=false。首页应为第二阶段采集台，然后实际抓取 600519 验证上游访问。若云端被来源限制，应显示真实错误，不切换 Mock。上线状态须以实际部署验证为准。

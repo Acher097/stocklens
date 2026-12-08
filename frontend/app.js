@@ -1,121 +1,16 @@
-const $ = id => document.getElementById(id);
-const apiBase = window.STOCKLENS_API_BASE.replace(/\/$/, '');
-let current = null, activeCode = '600519', period = 30, filter = '全部', requestSequence = 0, controller;
-const number = (n, digits = 2) => Number(n).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-const signed = n => (n > 0 ? '+' : '') + number(n);
-const NS = 'http://www.w3.org/2000/svg';
-function svg(tag, attrs = {}, text = '') { const e = document.createElementNS(NS, tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); if (text) e.textContent = text; return e; }
-async function request(path, signal) {
-  const response = await fetch(apiBase + path, { signal });
-  if (!response.ok) {
-    let message = '查询失败，请稍后重试。';
-    try { const data = await response.json(); if (typeof data.detail === 'string') message = data.detail; } catch {}
-    throw new Error(message);
-  }
-  return response.json();
-}
-async function loadStock(code, desiredPeriod = period) {
-  const seq = ++requestSequence;
-  controller?.abort(); controller = new AbortController();
-  const ownController = controller;
-  const timer = setTimeout(() => ownController.abort(), 10000);
-  $('error').hidden = true;
-  $('research').setAttribute('aria-busy', 'true'); $('search-button').disabled = true;
-  $('search-button').textContent = '正在查询…';
-  try {
-    const data = await request(`/api/stocks/${encodeURIComponent(code)}?period=${desiredPeriod}`, ownController.signal);
-    if (seq !== requestSequence) return;
-    current = data; activeCode = data.stock.code; period = desiredPeriod;
-    $('stock-input').value = activeCode;
-    $('connection').textContent = '● 服务已连接';
-    render();
-  } catch (e) {
-    if (seq !== requestSequence) return;
-    $('error').textContent = (e.name === 'AbortError' ? '请求超时，请检查服务是否启动后重试。' : e instanceof TypeError ? '无法连接后端，请检查服务是否启动。' : e.message) + (current ? ' 下方保留上次成功查询的数据。' : '');
-    $('error').hidden = false;
-  } finally {
-    clearTimeout(timer);
-    if (seq === requestSequence) {
-      $('research').setAttribute('aria-busy', 'false'); $('search-button').disabled = false;
-      $('search-button').innerHTML = '开始研究 <span>↗</span>';
-    }
-  }
-}
-function render() {
-  const { stock, quote, meta } = current;
-  document.title = `${stock.name} · 股语 StockLens`;
-  $('stock-name').textContent = stock.name; $('stock-icon').textContent = stock.name[0];
-  $('stock-code').textContent = `${stock.market} · ${stock.code}`; $('stock-sector').textContent = stock.sector;
-  $('price').textContent = number(quote.price); $('change').textContent = `${signed(quote.change)}  /  ${signed(quote.change_pct)}%  较上一样本日`;
-  $('change').className = quote.change >= 0 ? 'positive' : 'negative';
-  $('volume').textContent = number(quote.volume / 10000) + ' 万';
-  $('high').textContent = number(quote.period_high); $('low').textContent = number(quote.period_low);
-  $('range-high').textContent = $('range-low').textContent = `最近 ${meta.period} 个样本日 · 收盘价`;
-  $('snapshot-date').textContent = `样本快照 ${meta.as_of}`;
-  document.querySelectorAll('[data-period]').forEach(b => { const active = Number(b.dataset.period) === period; b.classList.toggle('active', active); b.setAttribute('aria-pressed', active); });
-  document.querySelectorAll('[data-code]').forEach(b => b.classList.toggle('active', b.dataset.code === activeCode));
-  renderChart(); renderNews();
-}
-function renderChart() {
-  const chart = $('price-chart'), rows = current.history;
-  chart.replaceChildren(); $('chart-tooltip').hidden = true;
-  const low = Math.min(...rows.map(r => r.close)), high = Math.max(...rows.map(r => r.close));
-  const padding = Math.max((high - low) * .2, high * .003), min = low - padding, max = high + padding;
-  const left = 12, right = 687, top = 20, bottom = 248;
-  const x = i => left + i / (rows.length - 1) * (right - left), y = v => bottom - (v - min) / (max - min) * (bottom - top);
-  const defs = svg('defs'), gradient = svg('linearGradient', { id: 'area', x1: 0, y1: 0, x2: 0, y2: 1 });
-  gradient.append(svg('stop', { offset: '0%', 'stop-color': '#b6d7a6', 'stop-opacity': '.2' }), svg('stop', { offset: '100%', 'stop-color': '#b6d7a6', 'stop-opacity': '0' }));
-  defs.append(gradient); chart.append(defs);
-  for (let i = 0; i <= 4; i++) {
-    const value = min + (max - min) * i / 4, yy = y(value);
-    chart.append(svg('line', { x1: left, x2: right, y1: yy, y2: yy, stroke: '#2c3540', 'stroke-dasharray': '3 5', 'stroke-width': '.7' }), svg('text', { x: 703, y: yy + 4 }, number(value)));
-  }
-  const points = rows.map((r, i) => `${x(i)},${y(r.close)}`);
-  chart.append(svg('path', { d: `M${left},${bottom} L${points.join(' L')} L${right},${bottom} Z`, fill: 'url(#area)' }), svg('path', { d: 'M' + points.join(' L'), fill: 'none', stroke: '#b6d7a6', 'stroke-width': '2', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
-  for (let i = 0; i < 4; i++) {
-    const index = Math.round(i * (rows.length - 1) / 3);
-    chart.append(svg('text', { x: x(index), y: 276, 'text-anchor': i === 0 ? 'start' : i === 3 ? 'end' : 'middle' }, rows[index].date.slice(5)));
-  }
-  const end = rows.at(-1);
-  chart.append(svg('circle', { cx: right, cy: y(end.close), r: 4, fill: '#b6d7a6', stroke: '#171d24', 'stroke-width': 2 }));
-  const cursor = svg('line', { y1: top, y2: bottom, stroke: '#b6d7a6', 'stroke-dasharray': '4 4', opacity: 0 });
-  chart.append(cursor);
-  chart.onpointermove = e => {
-    const rect = chart.getBoundingClientRect(), px = (e.clientX - rect.left) / rect.width * 760;
-    const i = Math.max(0, Math.min(rows.length - 1, Math.round((px - left) / (right - left) * (rows.length - 1))));
-    cursor.setAttribute('x1', x(i)); cursor.setAttribute('x2', x(i)); cursor.setAttribute('opacity', 1);
-    $('chart-tooltip').hidden = false; $('chart-tooltip').textContent = `${rows[i].date} / ¥ ${number(rows[i].close)}`;
-  };
-  chart.onpointerleave = () => { $('chart-tooltip').hidden = true; cursor.setAttribute('opacity', 0); };
-  $('chart-dates').textContent = rows[0].date + ' — ' + end.date;
-  const change = (end.close / rows[0].close - 1) * 100;
-  $('chart-return').textContent = `区间变化 ${signed(change)}%`; $('chart-return').className = change >= 0 ? 'positive' : 'negative';
-  chart.setAttribute('aria-label', `${current.stock.name}最近${period}个模拟样本日收盘价，最低${number(low)}元，最高${number(high)}元`);
-}
-function renderNews() {
-  const list = $('news-list'); list.replaceChildren();
-  const items = current.news.filter(n => filter === '全部' || n.category === filter);
-  $('news-count').textContent = `${items.length} 条样本`;
-  for (const n of items) {
-    const article = document.createElement('article'); article.className = 'news-item'; article.tabIndex = 0; article.setAttribute('role', 'button'); article.setAttribute('aria-label', '阅读：' + n.title);
-    const date = document.createElement('div'); date.className = 'news-date'; date.textContent = n.published_at.slice(0, 10); const time = document.createElement('small'); time.textContent = n.published_at.slice(11); date.append(time);
-    const content = document.createElement('div'), heading = document.createElement('h4'), body = document.createElement('p'), tags = document.createElement('div'), category = document.createElement('b'), source = document.createElement('span');
-    heading.textContent = n.title; body.className = 'news-description'; body.textContent = n.body; tags.className = 'news-tags'; category.textContent = n.category; source.textContent = n.source; tags.append(category, source); content.append(heading, body, tags);
-    const arrow = document.createElement('span'); arrow.className = 'news-arrow'; arrow.textContent = '↗'; article.append(date, content, arrow);
-    const open = () => { $('dialog-title').textContent = n.title; $('dialog-meta').textContent = `${n.published_at} / ${n.source}`; $('dialog-body').textContent = n.body; $('news-dialog').showModal(); };
-    article.onclick = open; article.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }; list.append(article);
-  }
-}
-$('search-form').onsubmit = e => { e.preventDefault(); const code = $('stock-input').value.trim().toUpperCase(); if (!code) { $('error').textContent = '请先输入股票代码。'; $('error').hidden = false; return; } loadStock(code); };
-document.querySelectorAll('[data-period]').forEach(b => b.onclick = () => loadStock(activeCode, Number(b.dataset.period)));
-document.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { filter = b.dataset.filter; document.querySelectorAll('[data-filter]').forEach(x => { const active = x === b; x.classList.toggle('active', active); x.setAttribute('aria-pressed', active); }); if (current) renderNews(); });
-$('close-dialog').onclick = () => $('news-dialog').close();
-$('download').onclick = () => { if (!current) return; const text = '\ufeffcode,date,close_CNY,volume_shares,data_mode\r\n' + current.history.map(r => `${current.stock.code},${r.date},${r.close},${r.volume},mock`).join('\r\n'); const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' })); const link = document.createElement('a'); link.href = url; link.download = `StockLens_${activeCode}_${period}days_MOCK.csv`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
-async function init() {
-  try {
-    const data = await request('/api/stocks', AbortSignal.timeout(10000));
-    data.items.forEach(s => { const b = document.createElement('button'); b.type = 'button'; b.textContent = `${s.name} ${s.code}`; b.dataset.code = s.code; b.onclick = () => loadStock(s.code); $('quick-stocks').append(b); });
-    await loadStock(activeCode);
-  } catch { $('connection').textContent = '● 服务未连接'; $('error').textContent = '无法连接后端。请启动 FastAPI 服务后刷新页面。'; $('error').hidden = false; $('research').setAttribute('aria-busy', 'false'); }
-}
-init();
+const $=id=>document.getElementById(id);
+fetch('/api/health').then(r=>r.json()).then(info=>{$('storage-notice').hidden=info.storage_persistent!==false;}).catch(()=>{});
+let current=null, selected=null, busy=false;
+const fmt=value=>new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
+async function api(path,options){const r=await fetch(path,options);if(!r.ok){let message='请求失败';try{const d=await r.json();message=typeof d.detail==='string'?d.detail:'参数格式不正确';}catch{}throw Error(message);}return r.json();}
+function status(text,error=false){$('status').textContent=text;$('status').className=error?'error':'';}
+async function batches(){const data=await api('/api/batches');const select=$('batch-select');select.replaceChildren();const first=document.createElement('option');first.value='';first.textContent='切换历史采集批次';select.append(first);data.items.forEach(b=>{const o=document.createElement('option');o.value=b.id;o.textContent=`#${b.id} ${b.query} · ${b.received}条 · ${fmt(b.fetched_at)}`;select.append(o);});if(current)select.value=current.id;}
+function show(batch){current=batch;selected=batch.documents[0]||null;$('received').textContent=batch.received;$('inserted').textContent=batch.inserted||0;$('duplicates').textContent=batch.duplicates||0;$('unique').textContent=batch.documents.length;$('invalid').textContent=`无效记录 ${batch.invalid||0} 条`;$('result-count').textContent=batch.documents.length+' 条';$('batch-meta').textContent=batch.id?`批次 #${batch.id} / 输入「${batch.query}」→ 检索「${batch.keyword}」 / 抓取 ${fmt(batch.fetched_at)}`:'尚无采集批次';$('export').disabled=!batch.id;renderList();renderDetail();}
+function renderList(){const list=$('list');list.replaceChildren();if(!current?.documents.length){const p=document.createElement('p');p.className='empty';p.textContent='此批次暂无有效结果。可换关键词重新抓取。';list.append(p);return;}let docs=current.documents.slice();if($('sort').value==='relevance'){const key=current.keyword.toLowerCase();const score=d=>(d.title.toLowerCase().includes(key)?2:0)+(d.content.toLowerCase().includes(key)?1:0);docs.sort((a,b)=>score(b)-score(a)||b.published_at.localeCompare(a.published_at));}docs.forEach(d=>{const b=document.createElement('button');b.className='news-card'+(selected?.id===d.id?' active':'');const h=document.createElement('h3');h.textContent=d.title;const p=document.createElement('p');p.textContent=d.media+' · '+d.published_at;const small=document.createElement('small');small.textContent=`文档 #${d.id} / 摘要 ${d.content.length} 字符`;b.append(h,p,small);b.onclick=()=>{selected=d;renderList();renderDetail();};list.append(b);});}
+function element(tag,text,className){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(className)e.className=className;return e;}
+function renderDetail(){const root=$('detail');root.replaceChildren();if(!selected){root.append(element('p','暂无文档。输入代码或关键词采集真实资讯。','empty'));return;}const d=selected;root.append(element('span','REAL SOURCE / 新闻摘要','badge'),element('h2',d.title));const meta=element('div',undefined,'detail-meta');meta.append(element('span',d.media||'来源未标注'),element('span','发布时间 '+d.published_at),element('span','文档 #'+d.id));root.append(meta);const a=element('a','打开来源原文 ↗','source-link');a.href=d.url;a.target='_blank';a.rel='noopener noreferrer';root.append(a);
+ const compare=element('div',undefined,'compare');for(const clean of [false,true]){const section=element('section');section.append(element('h3',clean?'02 / 清洗后文本':'01 / 原始返回文本'));section.append(element('label','标题 TITLE'),element('pre',clean?d.title:d.raw_title,clean?'clean':''));section.append(element('label','搜索摘要 EXCERPT'),element('pre',clean?d.content:d.raw_content,clean?'clean':''));compare.append(section);}root.append(compare);
+ const rules=element('div',undefined,'rules');['HTML 标签清理','实体解码','Unicode 规范化','空白合并','URL / 摘要指纹去重'].forEach(r=>rules.append(element('span',r)));root.append(rules);const technical=element('div',undefined,'technical');technical.append(element('div','首次抓取时间 '+fmt(d.fetched_at)+' / 当前批次抓取时间 '+fmt(current.fetched_at)));technical.append(element('div','结构化字段：source · source_id · url · media · published_at · fetched_at · raw · title · content'));technical.append(element('code','SHA-256 '+d.content_hash));root.append(technical);const details=element('details',undefined,'raw-json');details.append(element('summary','查看完整原始 JSON 字段'),element('pre',JSON.stringify(d.raw,null,2)));root.append(details);}
+async function collect(event){event?.preventDefault();if(busy)return;busy=true;$('collect').disabled=true;$('collect').textContent='正在抓取、清洗与入库…';status('正在向东方财富请求真实资讯。每页最多 20 条；含限速与重试，请稍候。');try{const data=await api('/api/collect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:$('query').value.trim(),pages:Number($('pages').value)})});show(data);await batches();status(`采集完成：收到 ${data.received} 条，新增 ${data.inserted} 条，重复 ${data.duplicates} 条，无效 ${data.invalid} 条。全部原始记录已保留。`);}catch(e){status(e.message+' 当前显示的历史结果保持不变。',true);}finally{busy=false;$('collect').disabled=false;$('collect').textContent='抓取真实资讯 ↗';}}
+$('form').onsubmit=collect;document.querySelectorAll('[data-query]').forEach(b=>b.onclick=()=>{if(!busy){$('query').value=b.dataset.query;collect();}});$('sort').onchange=renderList;$('export').onclick=()=>{if(current?.id)window.location.href='/api/export/'+current.id;};$('batch-select').onchange=async()=>{if(!$('batch-select').value)return;try{const data=await api('/api/documents?batch_id='+$('batch-select').value);show(data);status('已加载数据库历史批次；这不是本次实时抓取。');}catch(e){status(e.message,true);}};
+try{const data=await api('/api/documents');show(data);await batches();status(data.id?'已读取 SQLite 中保存的真实采集批次。点击抓取可刷新。':'服务已连接，输入代码或关键词开始抓取。');}catch(e){status('后端未连接：'+e.message,true);}

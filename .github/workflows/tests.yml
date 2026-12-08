@@ -1,4 +1,4 @@
-name: API checks
+name: Stage 2 API checks
 on: [push, pull_request]
 jobs:
   test:
