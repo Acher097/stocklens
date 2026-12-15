@@ -4,12 +4,15 @@ import threading
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import Response
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from .market import market, NoBars
 from .collector import normalize_query, fetch_news
 from .storage import save_batch, get_batch, export_all, recent_batches
 
-app = FastAPI(title='StockLens 第二阶段 · 真实财经文本采集', version='2.0.0')
+app = FastAPI(title='StockLens 第三阶段 · A 股行情与资讯', version='3.0.0')
+app.add_middleware(GZipMiddleware, minimum_size=1500)
 lock = threading.Lock()
 
 
@@ -20,9 +23,25 @@ class CollectRequest(BaseModel):
 
 @app.get('/api/health')
 def health():
-    return {'status': 'ok', 'version': '2.0.0', 'mode': 'real-news', 'storage': 'sqlite',
+    return {'status': 'ok', 'version': '3.0.0', 'mode': 'daily-and-news', 'market': 'sina-tencent', 'storage': 'sqlite',
             'storage_persistent': os.getenv('STOCKLENS_STORAGE_MODE', 'ephemeral' if os.getenv('RENDER') == 'true' else 'local') != 'ephemeral',
             'source': 'eastmoney-search'}
+
+
+@app.get('/api/market/{code}')
+def daily(code: str, refresh: bool = False, summary: bool = False):
+    """获取不复权日线与后端计算的特征。summary 只返回最近 20 个交易日。"""
+    try:
+        result = market(code, refresh)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except NoBars as exc:
+        raise HTTPException(404, '未找到该股票的日线记录，请检查代码。') from exc
+    except RuntimeError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    if summary:
+        return {**result, 'rows': result['rows'][-20:]}
+    return result
 
 
 @app.post('/api/collect')

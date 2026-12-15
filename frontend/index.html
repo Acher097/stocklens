@@ -1,11 +1,103 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>股语 StockLens · 真实文本采集台</title><link rel="stylesheet" href="style.css"></head><body>
-<header><a class="brand" href="/">◧ <b>股语</b> <span>StockLens</span></a><nav>课程大作业 <i>/</i> 第二阶段 · 场外信息采集</nav><span class="live">● REAL DATA / SQLite</span></header><main>
-<section class="hero"><div><p class="eyebrow">OFF-MARKET INTELLIGENCE / 02</p><h1>把市场的声音，变成可研究的数据。</h1><p class="muted">真实财经资讯 · 原始数据留痕 · 清洗去重 · 结构化入库</p></div><a href="/docs" target="_blank" rel="noopener" class="button">API 文档 ↗</a></section>
-<section class="search panel"><form id="form"><label for="query">股票代码 / 关键词</label><div class="input-row"><input id="query" value="600519" placeholder="例如 600519、贵州茅台、储能" maxlength="60" required><select id="pages" aria-label="采集页数"><option value="1">1 页 / 最多 20 条</option><option value="2" selected>2 页 / 最多 40 条</option><option value="3">3 页 / 最多 60 条</option></select><button id="collect" class="primary">抓取真实资讯 ↗</button></div></form><div class="examples">快速查询 <button data-query="600519">贵州茅台 600519</button><button data-query="300750">宁德时代 300750</button><button data-query="002594">比亚迪 002594</button><button data-query="储能">关键词：储能</button></div><p id="status" role="status">正在读取本地数据库…</p></section>
-<div class="source-note"><b>◈ 东方财富财经搜索</b><span>采集范围为新闻标题与搜索摘要，非文章全文。结果以来源返回为准，保留原文链接与时间。</span></div>
-<p id="storage-notice" class="source-note" hidden>免费云实例使用临时 SQLite：重启或重新部署后新增记录可能丢失，随代码附带的历史样本会恢复。采集后请及时导出 JSON；本地运行则保存在本机数据库。</p>
-<section class="metrics"><div><span>原始记录</span><b id="received">—</b><small>本次接口实际返回</small></div><div><span>新增入库</span><b id="inserted">—</b><small>SQLite 持久化文档</small></div><div><span>重复过滤</span><b id="duplicates">—</b><small>标准 URL / 摘要指纹</small></div><div><span>有效去重结果</span><b id="unique">—</b><small id="invalid">无效记录 0 条</small></div></section>
-<section class="toolbar"><div><h2>文本观察台 <span id="result-count">0 条</span></h2><p id="batch-meta">尚无采集批次</p></div><div class="tools"><select id="batch-select" aria-label="历史批次"><option value="">历史批次</option></select><button id="export" disabled>↓ 导出原始与清洗 JSON</button></div></section>
-<section class="workspace"><aside class="panel"><div class="list-head"><span>采集结果</span><select id="sort" aria-label="结果排序"><option value="time">时间优先</option><option value="relevance">关键词匹配优先</option></select></div><div id="list"><p class="empty">输入代码或关键词开始采集。</p></div></aside><article class="panel detail"><div id="detail"><div class="empty-state"><span>⌘</span><h2>让每一步处理都有据可查</h2><p>选择一条资讯，查看原始字段与清洗文本的对照。</p></div></div></article></section>
-<section class="method"><div><p class="eyebrow">PIPELINE / 可追溯处理</p><h3>获取 → 清洗 → 去重 → 存储 → 展示</h3></div><p>去除 HTML 标签、脚本与实体编码，统一 Unicode 和空白；以标准 URL 或规范化摘要 SHA-256 精确去重。数据库保留全部原始观测及接口响应，可导出复查。不执行语义去重，不推断情感或投资结论。</p></section>
-<footer><span>股语 StockLens / 第二阶段</span><span>失败会明确提示，保留历史批次；不会用 Mock 替代真实抓取。</span></footer></main><script src="app.js" type="module"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b101a">
+<title>股语 StockLens · A 股行情看板</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="market.css">
+<script defer src="vendor/echarts.min.js"></script>
+<script type="module" src="market.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <a href="/" class="brand"><img src="logo.svg" alt="" width="35" height="35">股语 <span>StockLens</span></a>
+    <nav><a href="/" aria-current="page">行情看板</a><a id="news" href="news.html">资讯采集</a></nav>
+    <form id="search" role="search" autocomplete="off">
+      <i data-icon="search"></i>
+      <input id="ticker" aria-label="搜索股票代码或常用股名称" placeholder="搜索代码 / 常用股名称" maxlength="22" autocapitalize="off">
+      <button aria-label="查询股票" title="回车查询"><i data-icon="enter"></i></button>
+      <div id="choices" hidden></div>
+    </form>
+    <button id="help"><i data-icon="info"></i><span>指标说明</span></button>
+    <button id="export" disabled><i data-icon="download"></i><span>导出 CSV</span></button>
+  </div>
+</header>
+<main class="wrap">
+  <div id="notice" role="status" hidden></div>
+  <section class="card quote">
+    <div class="identity">
+      <div class="line"><h1 id="name">读取行情中</h1><span id="code"></span><button class="icon" id="star" aria-label="自选股" disabled><i data-icon="star"></i></button></div>
+      <div class="line"><strong id="price">—</strong><span id="change"></span><span id="pct"></span></div>
+    </div>
+    <div class="numbers">
+      <div>开盘<b id="open">—</b></div><div>最高<b id="high">—</b></div>
+      <div>最低<b id="low">—</b></div><div>前收<b id="previous">—</b></div>
+      <div>成交量<b id="vol">—</b></div><div>振幅<b id="amp">—</b></div>
+    </div>
+    <div class="source">
+      <div><span class="dot"></span><time id="day">查询中</time><button id="refresh" class="icon" title="刷新当前股票" aria-label="刷新当前股票"><i data-icon="refresh"></i></button></div>
+      <small id="provider">日线 · 不复权</small>
+    </div>
+  </section>
+  <div class="layout">
+    <section class="card plot" id="plot">
+      <div class="toolbar">
+        <div class="range" aria-label="最近交易日">
+          <strong>日 K</strong>
+          <button data-days="20">20日</button><button data-days="60" aria-pressed="true">60日</button><button data-days="120">120日</button><button data-days="250">250日</button><button data-days="0">全部</button>
+        </div>
+        <div class="toggles" aria-label="切换指标">
+          <button data-toggle="ma" aria-pressed="true">MA</button>
+          <button data-toggle="boll" aria-pressed="true">BOLL</button>
+          <button data-toggle="macd" aria-pressed="false">MACD</button>
+          <button data-toggle="spike" aria-pressed="true">放量</button>
+          <button id="expand" class="icon" title="展开图表" aria-label="展开图表"><i data-icon="expand"></i></button>
+        </div>
+      </div>
+      <div id="legend" class="legend"></div>
+      <div class="chartbox">
+        <div id="chart" role="img" aria-label="日 K 线、成交量和技术指标联动图，可拖动底部滑块调整区间"></div>
+        <div class="sublegend" id="volLabel"></div>
+        <div class="sublegend" id="macdLabel" hidden></div>
+        <div id="waiting">正在读取真实日线…</div>
+      </div>
+      <div class="chartfoot"><span id="dates"></span><span><i data-icon="move"></i>滚轮缩放 · 拖动平移</span></div>
+    </section>
+    <aside>
+      <section class="card watch">
+        <div class="section-head"><h2><i data-icon="bookmark"></i>我的自选</h2><span id="count"></span><button id="add" title="搜索并添加自选" aria-label="搜索并添加自选"><i data-icon="plus"></i></button></div>
+        <div class="columns"><span>股票</span><span>近 20 日</span><span>价格</span><span>涨跌幅</span></div>
+        <div id="list"></div>
+      </section>
+      <section class="card stats">
+        <div class="section-head"><h2><i data-icon="stats"></i>区间统计</h2><span id="period">—</span></div>
+        <div class="statbody">
+          <div class="split"><span>区间涨跌幅</span><b id="return">—</b></div>
+          <div class="band"><div id="track"><i></i></div></div>
+          <div class="split bounds"><span>低 <b id="bottom">—</b></span><span>高 <b id="top">—</b></span></div>
+          <div class="split"><span>日均成交量</span><b id="avg">—</b></div>
+          <div class="split"><span><em></em>异常放量</span><b id="spikes">—</b></div>
+        </div>
+      </section>
+    </aside>
+  </div>
+  <footer><span>股语 StockLens <small> / </small> A 股日线 · 价格单位为元 · 仅供课程研究</span><a href="/docs" target="_blank" rel="noopener">API 文档 <i data-icon="link"></i></a></footer>
+</main>
+<dialog id="guide">
+  <div class="section-head"><h2>指标与数据说明</h2><button id="close" aria-label="关闭"><i data-icon="close"></i></button></div>
+  <article>
+    <h3>日 K 与成交量</h3>
+    <p>每根蜡烛表示一个交易日。实体两端为开盘价与收盘价，上下影线延伸至最高和最低价。收盘高于开盘用红色，低于开盘用绿色。成交量以股计，柱形与对应蜡烛同色。</p>
+    <h3>MA 均线与 BOLL 布林带</h3>
+    <p>MA5 和 MA10 是过去 5 日与 10 日收盘价的简单平均。布林带中轨为 20 日均线，上下轨为中轨加减两倍 20 日总体标准差。数据不足一个周期时留空。</p>
+    <h3>MACD 与异常放量</h3>
+    <p>DIF 为 12 日与 26 日指数移动平均之差，DEA 是 DIF 的 9 日指数移动平均，柱高为 2 × (DIF − DEA)。黄色菱形表示当日成交量达到此前 5 个交易日均量的 2 倍或以上。</p>
+    <h3>统计口径</h3>
+    <p>区间统计跟随缩放更新。涨跌幅以区间首日前收为基准，缺少前收时使用首日开盘价。细线圆点表示区间末收盘价在高低价中的位置。股票名称旁的星标可增删本机自选。</p>
+    <p>日线来自新浪财经或腾讯证券，均为不复权价格。涨跌按相邻收盘价计算，除权除息时可能与交易所公布口径不同。盘中最后一根日线可能变化。常规缓存 5 分钟，刷新最短间隔 10 秒。快照会明确标注日期，行情可能延迟。</p>
+  </article>
+</dialog>
+</body></html>

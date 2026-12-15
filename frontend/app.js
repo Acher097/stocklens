@@ -1,5 +1,11 @@
 const $=id=>document.getElementById(id);
 fetch('/api/health').then(r=>r.json()).then(info=>{$('storage-notice').hidden=info.storage_persistent!==false;}).catch(()=>{});
+const requested = new URLSearchParams(location.search).get('code');
+if (/^\d{6}$/.test(requested)) {
+  $('query').value = requested;
+  $('back-market').href = '/?code='+requested;
+  document.querySelector('.brand').href = '/?code='+requested;
+}
 let current=null, selected=null, busy=false;
 const fmt=value=>new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
 async function api(path,options){const r=await fetch(path,options);if(!r.ok){let message='请求失败';try{const d=await r.json();message=typeof d.detail==='string'?d.detail:'参数格式不正确';}catch{}throw Error(message);}return r.json();}
