@@ -94,7 +94,7 @@ const pw = require(process.env.PLAYWRIGHT_PATH || 'playwright');
     checks.push('network error retains data','6 responsive sizes');
     await page.setViewportSize({width:1440,height:930});
     await click('#news');
-    await page.waitForSelector('#query');
+    await page.waitForSelector('#collect:enabled');
     assert.equal(await page.inputValue('#query'),'000001');
     await page.waitForSelector('.news-card');
     checks.push('news page with prefilled query and saved news');
