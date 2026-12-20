@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>场内外综合分析 · 股语 StockLens</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="analysis.css">
+</head>
+<body>
+<header class="online">
+  <nav><a class="brand" href="/"><img src="logo.svg" alt="" width="32">股语 <b>StockLens</b></a>
+    <a id="market" href="/">行情看板</a><a id="news" href="news.html">资讯采集</a><a href="analysis.html" aria-current="page">综合研判</a>
+  </nav>
+</header>
+<div class="actions">
+  <form class="online" id="form">
+    <label for="code">A 股代码</label>
+    <input id="code" value="600519" inputmode="numeric" placeholder="六位代码" aria-label="股票代码" required maxlength="6" pattern="[0-9]{6}">
+    <select id="pages" aria-label="检索数量"><option value="3">最多 60 条</option><option value="5">最多 100 条</option><option value="10">最多 200 条</option></select>
+    <button class="primary" id="go">在线生成</button>
+    <button id="sample" type="button">茅台样本</button>
+  </form>
+  <div class="exports"><button id="details">逐条证据</button><button id="save">导出 JSON</button><button id="print">打印 / 存 PDF</button></div>
+</div>
+<div id="status" role="status" class="online">正在读取报告…</div>
+<main id="report"></main>
+<dialog id="audit">
+  <div class="auditbar"><strong>文本证据</strong><select id="filter" aria-label="证据状态">
+    <option value="scored">纳入计分</option><option value="pending">等待收盘</option><option value="unscored">未提取到事件</option>
+    <option value="outside">窗口之外</option><option value="future">时间异常</option><option value="all">全部去重文档</option></select>
+    <button id="close">关闭</button></div><div id="entries"></div>
+</dialog>
+<script src="analysis.js"></script>
+<script src="study-ui.js"></script>
+</body></html>

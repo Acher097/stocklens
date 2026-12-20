@@ -82,7 +82,7 @@ def test_snapshots():
 
 
 def test_api():
-    assert client.get('/api/health').json()['version'] == '3.0.0'
+    assert client.get('/api/health').json()['version'] == '4.0.0'
     assert '行情看板' in client.get('/').text
     doc = client.get('/api/market/600519').json()
     assert doc['state']=='fresh' and doc['unit']=='股'

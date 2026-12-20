@@ -62,7 +62,7 @@ def test_dedup_retains_every_raw_observation():
 def test_api_collection_and_export(monkeypatch):
     monkeypatch.setattr(main,'fetch_news',lambda *args:([{'text':'fixture'}],[row()]))
     c=TestClient(main.app)
-    assert c.get('/api/health').json()['mode']=='daily-and-news'
+    assert c.get('/api/health').json()['mode']=='market-news-analysis'
     assert c.get('/api/documents').json()['documents']==[]
     assert c.post('/api/collect',json={'query':'123'}).status_code==422
     assert c.post('/api/collect',json={'query':'600519','pages':4}).status_code==422
@@ -88,7 +88,7 @@ def test_cloud_storage_disclosure(monkeypatch):
     monkeypatch.setenv('STOCKLENS_STORAGE_MODE','ephemeral')
     info=c.get('/api/health').json()
     assert info['storage_persistent'] is False
-    assert info['version']=='3.0.0'
+    assert info['version']=='4.0.0'
     assert 'storage-notice' in c.get('/news.html').text
     monkeypatch.delenv('STOCKLENS_STORAGE_MODE')
     monkeypatch.setenv('RENDER','true')

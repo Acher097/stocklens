@@ -1,47 +1,62 @@
-# 股语 StockLens · 第三阶段
+# 股语 StockLens · 场内外综合分析
 
-[打开交互式行情看板](https://stocklens-gmrg.onrender.com/) · [换股示例](https://stocklens-gmrg.onrender.com/?code=300750) · [资讯采集](https://stocklens-gmrg.onrender.com/news.html) · [API 文档](https://stocklens-gmrg.onrender.com/docs)
+[在线研判与证据](https://stocklens-gmrg.onrender.com/analysis.html) · [贵州茅台三页报告](report/StockLens_600519.pdf) · [行情看板](https://stocklens-gmrg.onrender.com/) · [资讯采集](https://stocklens-gmrg.onrender.com/news.html) · [API 文档](https://stocklens-gmrg.onrender.com/docs)
 
-StockLens 用 FastAPI 获取 A 股真实历史日线，在后端按时间顺序计算量价指标，再由浏览器中的 Apache ECharts 6.1.0 渲染联动图表。图表库、许可证和 NOTICE 随项目提供。无需申请行情令牌或安装前端依赖。
+第四阶段将中文财经报道与同一只股票的日线按收盘时点配对。输入股票代码后，可以生成带原始证据、每日分值和权重敏感性比较的中文报告。运行和复算均无需大模型密钥。
 
-## 演示
+## 快速演示
 
-1. 打开首页查看贵州茅台。输入六位 A 股代码并回车，或在右侧自选股中切换。搜索也支持列表内的常用公司名。星标保存在当前浏览器。
-2. 日 K 与成交量共用日期轴。悬停、拖动、滚轮或底部滑块可查看历史区间，右侧显示所选区间的涨跌幅、价格上下界、日均成交量和异常放量次数。
-3. 默认显示 MA 与 BOLL。点击 MACD 打开第二个副图，点击放量开关显示或隐藏黄色菱形。查看指标说明可了解口径。展开图表后按 Esc 还原。
-4. 导出 CSV 只包含当前可见区间的日线及所有后端指标。切到资讯采集页会带入股票代码，点击抓取可请求东方财富新闻标题和搜索摘要。
+- 打开综合研判页，默认复算固定样本。分析期为 2026 年 12 月 14 日至 18 日，检索时间为 12 月 20 日。新闻源为东方财富财经搜索的标题与摘要，行情源为新浪财经不复权日线。
+- 点击“逐条证据”查看命中的分句、媒体链接、发布时间和交易日期。将分类切换到“等待收盘”，可查看 28 篇尚无对应行情的新闻。
+- 在“资讯采集”中切换到单只股票代码的历史批次，点击“分析此批资讯”。例如第 1 批将使用 12 月 8 日为止的行情。非个股批次请在综合研判页输入个股代码。
+- 在研判页输入其他代码，选取检索数量并点击“在线生成”。这会读取新新闻和第三阶段行情接口，近期报道不足时明确标注缺失。可导出完整 JSON 或使用浏览器打印为 PDF。建议选择 A4、纵向、默认缩放，关闭浏览器页眉页脚。
 
-## 本地启动
+## 运行与复算
 
-建议使用 Python 3.11。解压后在本文件所在目录运行以下命令。
+推荐 Python 3.11。在源码根目录安装依赖并启动。
 
 ```bash
 python -m pip install -r requirements.txt
 python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-访问 [本地看板](http://127.0.0.1:8000/)。Windows 安装依赖后也可双击“启动项目.bat”。需启动 HTTP 服务，直接打开 HTML 无法访问 API。
+访问 [本地研判页](http://127.0.0.1:8000/analysis.html)。Windows 上安装依赖后也可双击“启动项目.bat”。
 
-## 数据口径与计算
+如只需复现固定报告，安装依赖后在项目根目录运行以下命令。生成的 HTML 内嵌样式、脚本和全部脱机证据，可直接双击打开，再点击“打印 / 存 PDF”。
 
-- `GET /api/market/600519` 返回标的、上游来源、抓取时间、状态和最近至多 550 个交易日的日线。代码也支持带交易所的格式，如 `000001.SZ`。使用 `?summary=true` 只返回末 20 行，`?refresh=true` 请求重新采集。健康检查路径为 `/api/health`。
-- `backend/market.py` 通过 HTTPX 请求[新浪财经日线](https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sh600519&scale=240&ma=no&datalen=550)，失败后尝试[腾讯证券日线](https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600519,day,,,550,)。校验 OHLC 范围、去重、日期升序。价格为元，不复权。新浪成交量为股，腾讯主板、创业板和北交所返回的手数乘 100，科创板按股读取。初始成交量的精度可能因来源而异。
-- MA5、MA10 为简单移动均线。BOLL(20,2) 采用 20 日收盘均值和总体标准差。窗口不足时留空。MACD 的 DIF 为 EMA12 − EMA26，DEA 为 DIF 的 EMA9，柱高采用 2 × (DIF − DEA)，初始 EMA 取首日收盘价，初始 DEA 为 0。异常放量表示当日成交量至少为此前五个交易日均量的两倍。
-- 先用完整返回序列计算指标，再截取区间。区间收益以首个可见交易日的前收为基准，缺失时用首日开盘价。除权除息可能导致价格跳变。盘中最后一根日 K 可能尚未收盘，行情可能延迟。仅供课程演示。
-- 常规内存缓存 5 分钟，手动刷新最短间隔 10 秒。状态 fresh 表示本次上游获取成功，cached 表示命中缓存。两源失败时标为 stale 或 snapshot，使用同代码上次成功结果或 data/daily 中 8 只股票的历史日线。快照显示交易日期。没有该股真实数据时报告错误。可运行 `python -m scripts.daily_samples` 更新本地快照。
-- 二阶段采集接口和 SQLite 样本继续保留，Render 免费实例的新增记录可能在重启或部署后消失。历史材料放在 report 目录。
+```bash
+python -m scripts.study --output output/study
+```
 
-## 测试与部署
+输入为 `data/study/600519.json`，包含 10 页检索记录、请求地址、抓取时间及 550 条实际日线。脚本在本地重算特征和结论，输出独立 HTML 与同名 JSON。预置报告可在 report 目录查阅。表格小数仅用于展示，合成使用未做展示舍入的日分值。
+
+## 如何融合
+
+1. **清洗与归属**　沿用第二阶段 HTML 清洗、标准 URL 和摘要指纹规则。按本次所选的原始观测去重，保留首次出现的记录。历史批次也读取原始观测，避免把别的批次首次入库的日期当成本批次报道时间。
+2. **目标级事件抽取**　`backend/events.py` 按中文标点切分标题和摘要，在含目标公司名或代码的分句中匹配间隔不超过 24 个字符的金融事件。过滤局部否定、已知其他公司和部分榜单语境。现金分配、增持、盈利增长等赋正向，减持、资金净流出、合规风险等赋负向。股价涨跌本身不构成文本事件。标题权重 1，摘要权重 0.7。否定事件跳过，避免把否认利空机械当成利好。
+3. **时间对齐**　用北京时间，选择严格晚于发布时间的第一根已收盘、有成交的日线。15:00 整起顺延，周末与停牌跳过。分析最近 5 个有效交易日，历史批次优先按该批最后一条有效消息对应的日线收尾。保留待对齐、超出窗口、时间异常和未计分记录。按发布时间回溯，未证明搜索摘要当时就能被检索到。
+4. **日内聚合**　按交易日、事件类型、方向合并，组内取最高权重。T = 100 × Σ(方向 × 权重) / (1 + Σ权重)。分母加 1 抑制单条新闻的极端值。同一主题可以跨日持续出现。无匹配事件记为缺失。
+5. **盘面**　`backend/market.py` 沿用第三阶段日线计算。设 r = 100 × (收盘/开盘 − 1)，g = 100 × (收盘/MA5 − 1)，h = 100 × MACD柱/收盘。clip 将值限制到 [−1,1]。M = 100 × [0.5 clip(r/2) + 0.3 clip(g/3) + 0.2 clip(h)]。同一收盘序列先计算技术指标再截取区间。相对前五日均量的倍数作辅助展示。
+6. **综合研判**　`backend/analysis.py` 计算 F = 0.4T + 0.6M。窗口指数使用有双侧证据的日期等权平均。F ≥ +10 为偏强，F ≤ −10 为偏弱，中间为中性。新闻摘要存在误归属和漏报，因此盘面权重稍大。报告同时计算文本占 20%、40%、60% 的结果，检验结论是否随权重变化。
+
+贵州茅台样本从 200 条原始记录中去重保留 174 篇。146 篇在窗口内，32 篇命中方向性事件，合并成 7 个日内分组。五日均值 T = +26.01，M = −0.97，F = +9.82。权重、阈值和词表为课程实验设定，未按未来收益训练。摘要截断、反讽、陌生公司、跨句指代、重复事件和除权除息均可能带来偏差。报告只描述同期关系，不提供涨跌概率、因果结论或投资建议。
+
+## 接口
+
+- `GET /api/analysis/sample` 可离线复算固定样本。
+- `POST /api/analysis` 接收 JSON。在线检索示例为 `{"code":"300750","mode":"online","pages":3}`，每页约 20 条，最多 10 页。历史批次示例为 `{"code":"600519","mode":"batch","batch_id":1}`。线上生成过程不新增 SQLite 批次，需保存线上新闻时请先在资讯采集页抓取。
+- 返回值中的 days 包含每日盘面特征、事件分组、文档编号、三组得分。documents 保留去重后新闻、时间、出处与命中分句。summary 包含结论和权重对照。新闻和行情的抓取时间分列。
+- Render 按 Dockerfile 或 render.yaml 启动。免费实例可能休眠，重启后临时数据库会还原。固定样本随代码保存。行情和资讯的旧版说明见 [第二阶段](report/stage2.md) 与 [第三阶段](report/stage3.md)。
+
+## 验证
 
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-接口测试使用随附真实历史数据和独立测试样例。浏览器回归需要 Chrome、Node 和 Playwright。可用 `npm install --no-save --package-lock=false playwright` 准备运行库。另开终端在 8033 端口启动服务，运行 `node tests/browser.cjs`。可用 BASE_URL 指定其他地址。浏览器回归会联网查询样本之外的股票。
-
-部署使用仓库中的 Dockerfile 或 render.yaml。构建命令为 `pip install -r requirements.txt`，启动命令为 `uvicorn backend.main:app --host 0.0.0.0 --port $PORT`。首次访问可能需要等待实例启动。
+自动化测试不需要联网。浏览器回归需要 Node.js、Playwright 和 Chrome。安装 Playwright 后，使用 BASE_URL 环境变量指定站点根地址，分别运行 `node tests/study.cjs` 和 `node tests/browser.cjs`。其中换股和在线检索会访问外部数据源。
 
 ## 方法参考
 
-[Apache ECharts 官方 K 线与成交量联动示例](https://github.com/apache/echarts-examples/blob/gh-pages/public/examples/ts/candlestick-brush.ts) · [布林带参数说明](https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/bollinger-bands) · [MACD 计算说明](https://chartschool.stockcharts.com/table-of-contents/technical-indicators-and-overlays/technical-indicators/macd-moving-average-convergence-divergence-oscillator) · [AKShare 数据源和单位变更记录](https://github.com/akfamily/akshare/blob/main/docs/changelog.md)
+目标分句的设计参考 [Yuan 等的中文金融新闻目标情感标注研究](https://aclanthology.org/2020.lrec-1.620/)。收盘边界参考[上海证券交易所的收盘交易机制说明](https://edu.sse.com.cn/best/article/gsxlsc/c/4725367.shtml)。金融领域词义的选择参考[滑铁卢大学对中文金融情感词典的介绍](https://uwaterloo.ca/school-of-accounting-and-finance/news/language-and-domain-specificity-chinese-financial-sentiment)。代码中的词表、数值权重和合成公式由本项目定义。

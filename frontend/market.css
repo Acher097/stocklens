@@ -145,7 +145,7 @@ dialog p{color:#aec0d8;font-size:13px;line-height:1.85;margin-bottom:6px}
 }
 @media(max-width:600px){
   .wrap{width:calc(100% - 20px)}.bar{gap:9px}#help span{display:none}nav{gap:6px}nav a{font-size:13px;padding:0 4px}
-  #search{min-width:145px;gap:2px;padding:0 5px 0 9px}#ticker{font-size:12px}#search svg{width:15px}
+  nav{order:4;width:100%;justify-content:space-around}#search{order:3;flex-basis:100%;min-width:145px;gap:2px;padding:0 5px 0 9px}#ticker{font-size:12px}#search svg{width:15px}
   #choices{left:auto;width:230px}.card{border-radius:11px}.quote{padding:12px}.source{right:10px;top:14px;font-size:12px}
   .source>div{gap:6px}.source small{font-size:10px}.dot{width:5px;height:5px}#refresh{padding:3px}#refresh svg{width:14px}
   h1{font-size:18px}.line{gap:7px}#code{font-size:10px;padding:1px 4px}#price{font-size:25px}#change,#pct{font-size:12px}

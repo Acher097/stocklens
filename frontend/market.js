@@ -60,6 +60,7 @@ function drawHeader(data) {
   if (stale) message('行情源暂时不可用，当前展示截至 '+last.date+' 的历史快照。');
   else if(data.rows.length<20) message('该股票仅返回 '+data.rows.length+' 条日线，数据不足的指标暂时留空。');
   $('news').href = 'news.html?code='+data.code;
+  $('analysis').href = 'analysis.html?code='+data.code;
   $('export').disabled = $('star').disabled = false;
   $('waiting').hidden = true;
 }
